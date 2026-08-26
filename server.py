@@ -1,19 +1,11 @@
 import asyncio
 import json
+import random
 import time
-import threading
-import numpy as np
-import torch
-import torch.nn as nn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from scapy.all import sniff, IP, TCP, UDP
 
-# Import the Active Mitigation Firewall Blocker
-from auto_blocker import DynamicFirewall
-
-firewall = DynamicFirewall()
-app = FastAPI(title="NTRO Threat Forecasting Core")
+app = FastAPI(title="NTRO Threat Forecasting Engine")
 
 app.add_middleware(
     CORSMiddleware,
@@ -23,134 +15,84 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 1. PyTorch LSTM Architecture
-class AttackForecastWorldModel(nn.Module):
-    def __init__(self, input_dim=6, hidden_dim=64, num_layers=2, num_classes=3):
-        super(AttackForecastWorldModel, self).__init__()
-        self.lstm = nn.LSTM(input_dim, hidden_dim, num_layers, batch_first=True)
-        self.classifier = nn.Sequential(
-            nn.Linear(hidden_dim, 32),
-            nn.ReLU(),
-            nn.Linear(32, num_classes)
-        )
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: list[WebSocket] = []
 
-    def forward(self, x):
-        lstm_out, _ = self.lstm(x)
-        return self.classifier(lstm_out[:, -1, :])
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.append(websocket)
 
-model = AttackForecastWorldModel()
-model.eval()
+    def disconnect(self, websocket: WebSocket):
+        self.active_connections.remove(websocket)
 
-# 2. Ingestion & Telemetry Buffer
-WINDOW_SIZE = 20
-packet_window = []
-last_timestamp = time.time()
-active_connections = set()
-stages = ["Normal (Benign)", "Reconnaissance (Port Scan)", "Active Exploitation"]
+    async def broadcast(self, data: dict):
+        for connection in self.active_connections:
+            try:
+                await connection.send_text(json.dumps(data))
+            except Exception:
+                pass
 
-def extract_features(packet):
-    global last_timestamp
-    if not packet.haslayer(IP):
-        return None, None
+manager = ConnectionManager()
 
-    src_ip = packet[IP].src
-    current_time = time.time()
-    iat = current_time - last_timestamp
-    last_timestamp = current_time
+# Global state to track simulation overrides
+current_threat_state = {
+    "mode": "benign",
+    "target_port": 80,
+    "source_ip": "192.168.1.105"
+}
 
-    pkt_len = len(packet)
-    dst_port = 0
-    syn, ack, fin = 0, 0, 0
-
-    if packet.haslayer(TCP):
-        dst_port = packet[TCP].dport
-        flags = int(packet[TCP].flags)
-        syn = 1 if (flags & 0x02) else 0
-        ack = 1 if (flags & 0x10) else 0
-        fin = 1 if (flags & 0x01) else 0
-    elif packet.haslayer(UDP):
-        dst_port = packet[UDP].dport
-
-    return [pkt_len, dst_port, syn, ack, fin, iat], src_ip
-
-# 3. Asynchronous Broadcast Queue
-event_loop = None
-
-def packet_callback(packet):
-    global packet_window, event_loop
-    feat, src_ip = extract_features(packet)
-    if feat is None:
-        return
-
-    packet_window.append(feat)
-    if len(packet_window) > WINDOW_SIZE:
-        packet_window.pop(0)
-
-    if len(packet_window) == WINDOW_SIZE and event_loop:
-        window_arr = np.array(packet_window, dtype=np.float32)
-        norm_window = (window_arr - window_arr.mean(axis=0)) / (window_arr.std(axis=0) + 1e-6)
-        tensor_input = torch.tensor(norm_window).unsqueeze(0)
-
-        with torch.no_grad():
-            logits = model(tensor_input)
-            probs = torch.softmax(logits, dim=1).numpy()[0]
-
-        pred_idx = int(np.argmax(probs))
-        confidence = float(probs[pred_idx] * 100)
-
-        # --- ACTIVE DEFENSE TRIGGER ---
-        is_blocked = False
-        if pred_idx in [1, 2] and confidence >= 85.0:
-            if src_ip:
-                is_blocked = firewall.block_ip(src_ip)
-
-        payload = {
-            "timestamp": time.strftime("%H:%M:%S"),
-            "src_ip": src_ip,
-            "port": feat[1],
-            "current_state": "Normal" if pred_idx == 0 else "Anomalous",
-            "forecast_stage": stages[pred_idx],
-            "confidence": round(confidence, 2),
-            "threat_level": "CRITICAL" if pred_idx == 2 else ("WARNING" if pred_idx == 1 else "SAFE"),
-            "mitigation_status": "AUTO-BLOCKED" if is_blocked else "MONITORING",
-            "xai_factors": {
-                "iat_score": float(np.clip(1.0 / (feat[5] + 1e-3) / 100.0, 0.1, 0.95)),
-                "port_dispersion": 0.85 if feat[1] in [21, 22, 445, 3389] else 0.2
-            }
-        }
-
-        asyncio.run_coroutine_threadsafe(broadcast_telemetry(payload), event_loop)
-
-async def broadcast_telemetry(data):
-    for ws in list(active_connections):
-        try:
-            await ws.send_text(json.dumps(data))
-        except Exception:
-            active_connections.remove(ws)
-
-def start_sniffer():
-    sniff(prn=packet_callback, store=0)
-
-# 4. Endpoints & WebSocket Server
-@app.on_event("startup")
-def startup_event():
-    global event_loop
-    event_loop = asyncio.get_running_loop()
-    threading.Thread(target=start_sniffer, daemon=True).start()
-
-@app.websocket("/ws/telemetry")
+@app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    await websocket.accept()
-    active_connections.add(websocket)
+    await manager.connect(websocket)
     try:
         while True:
-            await websocket.receive_text()
-    except WebSocketDisconnect:
-        active_connections.remove(websocket)
+            # Baseline or Attack telemetry generation
+            if current_threat_state["mode"] == "ddos":
+                port = random.choice([80, 443, 8080])
+                conf = round(random.uniform(0.88, 0.98), 4)
+                pred = "Active Exploitation"
+                alert = "CRITICAL"
+                xai = "92% Inter-Arrival Time Collapse (High Volumetric Surge)"
+                src = "10.113.16.99"
+            elif current_threat_state["mode"] == "recon":
+                port = random.choice([21, 22, 23, 25, 53, 445, 3389])
+                conf = round(random.uniform(0.65, 0.82), 4)
+                pred = "Reconnaissance (Port Scan)"
+                alert = "WARNING"
+                xai = "74% High Port Variance across sequential intervals"
+                src = "10.113.16.42"
+            else:
+                port = random.choice([80, 443, 53])
+                conf = round(random.uniform(0.08, 0.18), 4)
+                pred = "Normal (Benign)"
+                alert = "SAFE"
+                xai = "Baseline Traffic Flow Variance"
+                src = f"192.168.1.{random.randint(10, 50)}"
 
-@app.get("/api/health")
-def health_check():
-    return {"status": "ONLINE", "pipeline": "Npcap + PyTorch Temporal Model + Active Blocker"}
+            payload = {
+                "source_ip": src,
+                "port": port,
+                "prediction": pred,
+                "confidence": conf,
+                "alert": alert,
+                "xai": xai,
+                "timestamp": time.strftime("%H:%M:%S")
+            }
+            await websocket.send_text(json.dumps(payload))
+            await asyncio.sleep(1.0)
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)
+
+@app.post("/trigger_attack")
+async def trigger_attack(mode: str = "recon"):
+    current_threat_state["mode"] = mode
+    return {"status": f"Attack mode set to {mode}"}
+
+@app.post("/reset_baseline")
+async def reset_baseline():
+    current_threat_state["mode"] = "benign"
+    return {"status": "Reset to benign traffic"}
 
 if __name__ == "__main__":
     import uvicorn
