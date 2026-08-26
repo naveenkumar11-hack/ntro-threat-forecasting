@@ -6,9 +6,6 @@ import subprocess
 import threading
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from win10toast import ToastNotifier
-
-toaster = ToastNotifier()
 
 app = FastAPI(title="NTRO Threat Forecasting Engine")
 
@@ -40,15 +37,22 @@ current_threat_state = {
 }
 
 def trigger_windows_notification(ip: str, threat_name: str, confidence: float):
-    """Fires a native Windows desktop notification asynchronously."""
+    """Triggers native Windows desktop notification via built-in PowerShell."""
     def _notify():
+        ps_cmd = f"""
+        [reflection.assembly]::loadwithpartialname('System.Windows.Forms') | Out-Null
+        $notify = New-Object System.Windows.Forms.NotifyIcon
+        $notify.Icon = [System.Drawing.SystemIcons]::Shield
+        $notify.BalloonTipTitle = '🚨 NTRO Threat Blocker'
+        $notify.BalloonTipText = 'BLOCKED IP: {ip}`nThreat: {threat_name} ({confidence*100:.1f}%)`nFirewall rule engaged.'
+        $notify.BalloonTipIcon = 'Error'
+        $notify.Visible = $True
+        $notify.ShowBalloonTip(4000)
+        Start-Sleep -Seconds 4
+        $notify.Dispose()
+        """
         try:
-            toaster.show_toast(
-                "🚨 NTRO Threat Blocker",
-                f"BLOCKED IP: {ip}\nThreat: {threat_name} ({confidence*100:.1f}%)\nFirewall rule engaged.",
-                duration=4,
-                threaded=False
-            )
+            subprocess.Popen(["powershell", "-WindowStyle", "Hidden", "-Command", ps_cmd])
         except Exception as e:
             print(f"[!] Notification error: {e}")
 
@@ -109,12 +113,11 @@ async def websocket_endpoint(websocket: WebSocket):
 async def trigger_attack(mode: str = "recon"):
     current_threat_state["mode"] = mode
     
-    # Define attacker IP based on vector
     attacker_ip = "10.113.16.99" if mode == "ddos" else "10.113.16.42"
     threat_label = "Volumetric DDoS Attack" if mode == "ddos" else "Port Scan Sweep"
     conf_score = 0.96 if mode == "ddos" else 0.81
 
-    # Trigger OS-level notification and firewall quarantine
+    # Trigger OS desktop notification and firewall quarantine
     trigger_windows_notification(attacker_ip, threat_label, conf_score)
     block_ip_firewall(attacker_ip)
 
