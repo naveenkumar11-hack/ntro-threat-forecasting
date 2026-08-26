@@ -1,53 +1,31 @@
-import time
-import socket
-import random
 import sys
+import time
+import urllib.request
 
 TARGET_HOST = "127.0.0.1"
-TARGET_PORT = 8000
+PORT = 8000
 
-mode = sys.argv[1] if len(sys.argv) > 1 else "port_scan"
+# Mode defaults to 'recon' unless passed as an argument (recon or ddos)
+mode = sys.argv[1] if len(sys.argv) > 1 else "recon"
 
-print(f"[🔥 SIMULATION ENGINE] Starting attack mode: '{mode.upper()}' against {TARGET_HOST}...")
+print(f"[🔥 SIMULATION ENGINE] Triggering '{mode.upper()}' threat profile on telemetry engine...")
 
-if mode == "ddos":
-    ports = [80, 443, 8080]
-    for i in range(40):
-        target = random.choice(ports)
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            s.settimeout(0.02)
-            s.connect_ex((TARGET_HOST, target))
-            s.close()
-        except:
-            pass
-        print(f"  [DDOS SYN-FLOOD] Streamed rapid burst -> Port {target}")
-        time.sleep(0.03)
+try:
+    # 1. Trigger the Attack Mode on FastAPI Server
+    url = f"http://{TARGET_HOST}:{PORT}/trigger_attack?mode={mode}"
+    req = urllib.request.Request(url, data=b"", method="POST")
+    with urllib.request.urlopen(req) as response:
+        print(f"[✓] State Activated: {response.read().decode('utf-8')}")
 
-elif mode == "ssh_brute":
-    for i in range(25):
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            s.settimeout(0.05)
-            s.connect_ex((TARGET_HOST, 22))
-            s.close()
-        except:
-            pass
-        print(f"  [SSH BRUTE FORCE] Rapid authentication retry -> Port 22")
-        time.sleep(0.08)
+    print("[+] Threat profile active for 15 seconds. Check your dashboard...")
+    time.sleep(15)
 
-else:
-    # Default Port Scan
-    recon_ports = [21, 22, 23, 25, 53, 80, 110, 135, 139, 443, 445, 1433, 3306, 3389, 8080]
-    for port in recon_ports:
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            s.settimeout(0.05)
-            s.connect_ex((TARGET_HOST, port))
-            s.close()
-        except:
-            pass
-        print(f"  [PROBING] Targeted port scan -> Port {port}")
-        time.sleep(0.1)
+    # 2. Reset back to Normal / Benign Baseline
+    reset_url = f"http://{TARGET_HOST}:{PORT}/reset_baseline"
+    req_reset = urllib.request.Request(reset_url, data=b"", method="POST")
+    with urllib.request.urlopen(req_reset) as response:
+        print(f"[✓] Baseline Restored: {response.read().decode('utf-8')}")
 
-print("[✓ SIMULATION ENGINE] Sequence complete. Threat trajectory injected into pipeline.")
+except Exception as e:
+    print(f"[!] Connection failed: {e}")
+    print("[!] Make sure 'py server.py' is currently running in your first terminal.")
