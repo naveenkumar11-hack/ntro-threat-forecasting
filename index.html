@@ -59,9 +59,11 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 24px;
+            margin-bottom: 20px;
             padding-bottom: 16px;
             border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+            gap: 12px;
         }
 
         .header h1 {
@@ -74,6 +76,61 @@
             font-size: 0.875rem;
             margin-top: 4px;
         }
+
+        /* Red Team Simulation Panel */
+        .sim-control-panel {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px 18px;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .sim-title {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #93c5fd;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sim-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .btn-sim {
+            border: none;
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.15s, opacity 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-sim:active { transform: scale(0.96); }
+
+        .btn-sim-recon { background: rgba(245, 158, 11, 0.2); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.4); }
+        .btn-sim-recon:hover { background: rgba(245, 158, 11, 0.35); }
+
+        .btn-sim-ddos { background: rgba(239, 68, 68, 0.25); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.5); }
+        .btn-sim-ddos:hover { background: rgba(239, 68, 68, 0.4); }
+
+        .btn-sim-reset { background: rgba(16, 185, 129, 0.15); color: var(--safe); border: 1px solid rgba(16, 185, 129, 0.3); }
+        .btn-sim-reset:hover { background: rgba(16, 185, 129, 0.25); }
 
         .header-actions {
             display: flex;
@@ -223,6 +280,18 @@
         <div class="header-actions">
             <button class="btn-export" onclick="exportForensicCSV()">📥 Export Forensics (CSV)</button>
             <div class="badge-live"><div class="dot"></div> Engine Connected (Live)</div>
+        </div>
+    </div>
+
+    <!-- Interactive Red Team Controller -->
+    <div class="sim-control-panel">
+        <div class="sim-title">
+            <span>🛡️ Red Team Simulation Control Panel:</span>
+        </div>
+        <div class="sim-actions">
+            <button class="btn-sim btn-sim-recon" onclick="triggerSimulatedAttack('recon')">⚡ Simulate Port Scan (T1046)</button>
+            <button class="btn-sim btn-sim-ddos" onclick="triggerSimulatedAttack('ddos')">💥 Simulate DDoS Surge (T1498)</button>
+            <button class="btn-sim btn-sim-reset" onclick="resetSimulatedBaseline()">🔄 Restore Normal Traffic</button>
         </div>
     </div>
 
@@ -420,6 +489,19 @@
             tbody.insertBefore(row, tbody.firstChild);
             if (tbody.children.length > 10) tbody.removeChild(tbody.lastChild);
         };
+
+        // UI Trigger for Red Team Simulator
+        function triggerSimulatedAttack(mode) {
+            fetch(`http://localhost:8000/trigger_attack?mode=${mode}`, { method: 'POST' })
+            .then(res => res.json())
+            .then(data => console.log(`[SIM] ${data.status}`));
+        }
+
+        function resetSimulatedBaseline() {
+            fetch('http://localhost:8000/reset_baseline', { method: 'POST' })
+            .then(res => res.json())
+            .then(data => console.log(`[SIM] ${data.status}`));
+        }
 
         // Unblock human-in-the-loop handler
         function unblockIP(ip) {
