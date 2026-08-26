@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NTRO Threat Forecasting Engine</title>
+    <title>NTRO Threat Forecasting & Autonomous Defense SOC</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
@@ -16,6 +16,7 @@
             --warning: #f59e0b;
             --critical: #ef4444;
             --accent: #3b82f6;
+            --purple: #a855f7;
         }
 
         * {
@@ -31,7 +32,6 @@
             padding: 24px;
         }
 
-        /* Floating Alert Banner for Sudden Spike */
         #alert-banner {
             display: none;
             position: fixed;
@@ -40,19 +40,19 @@
             transform: translateX(-50%);
             background: rgba(239, 68, 68, 0.95);
             color: white;
-            padding: 16px 28px;
-            border-radius: 10px;
+            padding: 14px 24px;
+            border-radius: 8px;
             box-shadow: 0 10px 30px rgba(239, 68, 68, 0.5);
             z-index: 1000;
             font-weight: 700;
-            font-size: 1.1rem;
+            font-size: 1rem;
             animation: bounce 0.6s infinite alternate;
-            border: 2px solid #ffffff;
+            border: 1px solid #ffffff;
         }
 
         @keyframes bounce {
             from { transform: translateX(-50%) translateY(0); }
-            to { transform: translateX(-50%) translateY(-6px); }
+            to { transform: translateX(-50%) translateY(-5px); }
         }
 
         .header {
@@ -67,13 +67,35 @@
         .header h1 {
             font-size: 1.5rem;
             font-weight: 700;
-            letter-spacing: -0.5px;
         }
 
         .header .subtitle {
             color: var(--text-muted);
             font-size: 0.875rem;
             margin-top: 4px;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .btn-export {
+            background: #1e293b;
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .btn-export:hover {
+            background: #334155;
+            border-color: var(--accent);
         }
 
         .badge-live {
@@ -105,7 +127,7 @@
 
         .metrics-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
             gap: 16px;
             margin-bottom: 24px;
         }
@@ -127,14 +149,14 @@
         }
 
         .card-value {
-            font-size: 1.75rem;
+            font-size: 1.5rem;
             font-weight: 700;
             margin-top: 8px;
         }
 
         .chart-container {
             margin-bottom: 24px;
-            height: 260px;
+            height: 240px;
         }
 
         .table-container {
@@ -145,28 +167,28 @@
             width: 100%;
             border-collapse: collapse;
             text-align: left;
-            font-size: 0.875rem;
+            font-size: 0.85rem;
         }
 
         th {
             background-color: rgba(255, 255, 255, 0.02);
             color: var(--text-muted);
-            padding: 12px 16px;
+            padding: 12px 14px;
             font-weight: 600;
             border-bottom: 1px solid var(--border);
             text-transform: uppercase;
-            font-size: 0.75rem;
+            font-size: 0.72rem;
         }
 
         td {
-            padding: 12px 16px;
+            padding: 12px 14px;
             border-bottom: 1px solid var(--border);
         }
 
         .tag {
             display: inline-block;
-            padding: 4px 10px;
-            border-radius: 6px;
+            padding: 3px 8px;
+            border-radius: 4px;
             font-size: 0.75rem;
             font-weight: 700;
         }
@@ -174,46 +196,87 @@
         .tag-safe { background: rgba(16, 185, 129, 0.2); color: var(--safe); }
         .tag-warning { background: rgba(245, 158, 11, 0.2); color: var(--warning); }
         .tag-critical { background: rgba(239, 68, 68, 0.2); color: var(--critical); animation: pulse 1s infinite; }
+        .tag-mitre { background: rgba(168, 85, 247, 0.2); color: var(--purple); border: 1px solid rgba(168, 85, 247, 0.4); }
+
+        .btn-unblock {
+            background: #ef4444;
+            color: white;
+            border: none;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-unblock:hover { background: #dc2626; }
     </style>
 </head>
 <body>
 
-    <!-- Floating Spike Alert Banner -->
-    <div id="alert-banner">
-        ⚠️ CRITICAL THREAT SPIKE DETECTED: AUTO-QUARANTINE ACTIVATED!
-    </div>
+    <div id="alert-banner">🚨 CRITICAL SPIKE DETECTED: AUTO-DEFENSE ENGAGED</div>
 
     <div class="header">
         <div>
             <h1>Dynamic Network Attack Forecasting Engine</h1>
-            <div class="subtitle">AI World Model • Real-Time Packet Stream & Active Mitigation</div>
+            <div class="subtitle">MITRE ATT&CK Integrated • AI Time-Series Forecaster • Autonomous SOC Mitigation</div>
         </div>
-        <div class="badge-live"><div class="dot"></div> Engine Connected (Live)</div>
+        <div class="header-actions">
+            <button class="btn-export" onclick="exportForensicCSV()">📥 Export Forensics (CSV)</button>
+            <div class="badge-live"><div class="dot"></div> Engine Connected (Live)</div>
+        </div>
     </div>
 
+    <!-- 5 KPI Cards -->
     <div class="metrics-grid">
-        <div class="card" id="card-ip">
+        <div class="card">
             <div class="card-label">Observed Source IP</div>
             <div class="card-value" id="val-ip">127.0.0.1</div>
         </div>
-        <div class="card" id="card-port">
+        <div class="card">
             <div class="card-label">Target Port</div>
             <div class="card-value" id="val-port">80</div>
         </div>
-        <div class="card" id="card-forecast">
+        <div class="card">
             <div class="card-label">Forecast (+5 Steps)</div>
             <div class="card-value" id="val-forecast" style="color: var(--safe);">Normal (Benign)</div>
         </div>
-        <div class="card" id="card-conf">
+        <div class="card">
             <div class="card-label">Breach Confidence</div>
             <div class="card-value" id="val-conf">12.4%</div>
         </div>
+        <div class="card">
+            <div class="card-label">Time-To-Impact (TTI)</div>
+            <div class="card-value" id="val-tti" style="color: var(--safe); font-size: 1.25rem;">Nominal</div>
+        </div>
     </div>
 
+    <!-- Chart -->
     <div class="card chart-container" id="chart-card">
         <canvas id="confidenceChart"></canvas>
     </div>
 
+    <!-- Quarantined Nodes Panel -->
+    <div class="card" style="margin-bottom: 24px;">
+        <div class="card-label" style="margin-bottom: 12px; color: var(--critical);">🛡️ Active Quarantined Threats (Autonomous Firewall Rules)</div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Blocked Adversary IP</th>
+                        <th>MITRE ATT&CK</th>
+                        <th>Confidence</th>
+                        <th>Firewall Rule Action</th>
+                    </tr>
+                </thead>
+                <tbody id="quarantine-body">
+                    <tr id="empty-quarantine"><td colspan="5" style="text-align: center; color: var(--text-muted);">No quarantined threat nodes. Perimeter secure.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Live Telemetry Stream -->
     <div class="card">
         <div class="card-label" style="margin-bottom: 12px;">Live Telemetry Ingestion Stream</div>
         <div class="table-container">
@@ -223,6 +286,7 @@
                         <th>Time</th>
                         <th>Source IP</th>
                         <th>Port</th>
+                        <th>MITRE Technique</th>
                         <th>Predicted Transition</th>
                         <th>Confidence</th>
                         <th>XAI Attribution</th>
@@ -235,31 +299,8 @@
     </div>
 
     <script>
-        // Request Desktop Browser Notification Permission on load
-        if ("Notification" in window && Notification.permission !== "granted") {
-            Notification.requestPermission();
-        }
-
-        // Web Audio API Alarm Sound Generator
-        let audioCtx = null;
-        function playAlarmSound() {
-            try {
-                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                const osc = audioCtx.createOscillator();
-                const gain = audioCtx.createGain();
-                osc.type = "sawtooth";
-                osc.frequency.setValueAtTime(880, audioCtx.currentTime); // A5 tone
-                osc.frequency.exponentialRampToValueAtTime(440, audioCtx.currentTime + 0.3);
-                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
-                osc.connect(gain);
-                gain.connect(audioCtx.destination);
-                osc.start();
-                osc.stop(audioCtx.currentTime + 0.3);
-            } catch (e) {
-                console.log("Audio play blocked by browser policy until user interacts.");
-            }
-        }
+        const forensicRecords = [];
+        const quarantinedIPs = new Set();
 
         const ctx = document.getElementById('confidenceChart').getContext('2d');
         const chartData = {
@@ -289,16 +330,16 @@
         });
 
         const ws = new WebSocket('ws://localhost:8000/ws');
-        let lastAlertState = "SAFE";
         
         ws.onmessage = function(event) {
             const data = JSON.parse(event.data);
             const confPercent = (data.confidence * 100).toFixed(1);
 
-            document.getElementById('val-ip').innerText = data.source_ip || '127.0.0.1';
-            document.getElementById('val-port').innerText = data.port || '80';
+            document.getElementById('val-ip').innerText = data.source_ip;
+            document.getElementById('val-port').innerText = data.port;
             document.getElementById('val-forecast').innerText = data.prediction;
             document.getElementById('val-conf').innerText = confPercent + '%';
+            document.getElementById('val-tti').innerText = data.tti;
 
             let tagClass = 'tag-safe';
             let alertColor = 'var(--safe)';
@@ -310,35 +351,57 @@
                 alertColor = 'var(--warning)';
                 banner.style.display = 'none';
                 chartCard.style.borderColor = 'var(--warning)';
-            } else if (data.alert === 'CRITICAL' || data.confidence >= 0.80) { 
+                document.getElementById('val-tti').style.color = 'var(--warning)';
+            } else if (data.alert === 'CRITICAL' || data.confidence >= 0.85) { 
                 tagClass = 'tag-critical'; 
                 alertColor = 'var(--critical)';
                 banner.style.display = 'block';
-                banner.innerText = `🚨 CRITICAL SPIKE: ${data.prediction.toUpperCase()} (${confPercent}%) - IP: ${data.source_ip}`;
+                banner.innerText = `🚨 CRITICAL SPIKE: ${data.mitre} (${confPercent}%) - Blocked: ${data.source_ip}`;
                 chartCard.style.borderColor = 'var(--critical)';
+                document.getElementById('val-tti').style.color = 'var(--critical)';
 
-                // Trigger Instant Sound & Browser Notification
-                playAlarmSound();
+                // Add to quarantine table if new
+                if (!quarantinedIPs.has(data.source_ip)) {
+                    quarantinedIPs.add(data.source_ip);
+                    const qTable = document.getElementById('quarantine-body');
+                    const emptyRow = document.getElementById('empty-quarantine');
+                    if (emptyRow) emptyRow.remove();
 
-                if (lastAlertState !== "CRITICAL" && "Notification" in window && Notification.permission === "granted") {
-                    new Notification("🚨 Critical Threat Spike Detected!", {
-                        body: `Adversary IP ${data.source_ip} reached ${confPercent}% confidence. Quarantining target.`,
-                        icon: "https://cdn-icons-png.flaticon.com/512/564/564619.png"
-                    });
+                    const qRow = document.createElement('tr');
+                    qRow.id = `quarantine-${data.source_ip.replace(/\\./g, '_')}`;
+                    qRow.innerHTML = `
+                        <td>${new Date().toLocaleTimeString()}</td>
+                        <td style="font-weight: 700; color: var(--critical);">${data.source_ip}</td>
+                        <td><span class="tag tag-mitre">${data.mitre}</span></td>
+                        <td>${confPercent}%</td>
+                        <td><button class="btn-unblock" onclick="unblockIP('${data.source_ip}')">Unblock / Whitelist</button></td>
+                    `;
+                    qTable.insertBefore(qRow, qTable.firstChild);
                 }
             } else {
                 banner.style.display = 'none';
                 chartCard.style.borderColor = 'var(--border)';
+                document.getElementById('val-tti').style.color = 'var(--safe)';
             }
 
-            lastAlertState = data.alert;
             document.getElementById('val-forecast').style.color = alertColor;
+
+            // Record for Forensics CSV
+            forensicRecords.push({
+                time: new Date().toLocaleTimeString(),
+                ip: data.source_ip,
+                port: data.port,
+                mitre: data.mitre,
+                prediction: data.prediction,
+                confidence: confPercent + '%',
+                alert: data.alert,
+                xai: data.xai
+            });
 
             // Update Chart
             chart.data.datasets[0].data.shift();
             chart.data.datasets[0].data.push(confPercent);
             chart.data.datasets[0].borderColor = alertColor === 'var(--safe)' ? '#3b82f6' : (alertColor === 'var(--warning)' ? '#f59e0b' : '#ef4444');
-            chart.data.datasets[0].backgroundColor = alertColor === 'var(--safe)' ? 'rgba(59, 130, 246, 0.1)' : (alertColor === 'var(--warning)' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.25)');
             chart.update('none');
 
             // Prepend Row to Telemetry Table
@@ -348,14 +411,45 @@
                 <td>${new Date().toLocaleTimeString()}</td>
                 <td>${data.source_ip}</td>
                 <td>${data.port}</td>
+                <td><span class="tag tag-mitre">${data.mitre}</span></td>
                 <td>${data.prediction}</td>
                 <td>${(data.confidence * 100).toFixed(2)}%</td>
-                <td style="color: var(--text-muted); font-size: 0.75rem;">${data.xai || 'Normal Flow Variance'}</td>
+                <td style="color: var(--text-muted); font-size: 0.75rem;">${data.xai}</td>
                 <td><span class="tag ${tagClass}">${data.alert}</span></td>
             `;
             tbody.insertBefore(row, tbody.firstChild);
             if (tbody.children.length > 10) tbody.removeChild(tbody.lastChild);
         };
+
+        // Unblock human-in-the-loop handler
+        function unblockIP(ip) {
+            fetch(`http://localhost:8000/unblock_ip?ip=${ip}`, { method: 'POST' })
+            .then(res => res.json())
+            .then(res => {
+                alert(res.status);
+                const row = document.getElementById(`quarantine-${ip.replace(/\\./g, '_')}`);
+                if (row) row.remove();
+                quarantinedIPs.delete(ip);
+            });
+        }
+
+        // Export CSV Forensic Report
+        function exportForensicCSV() {
+            if (forensicRecords.length === 0) {
+                alert("No telemetry data captured yet.");
+                return;
+            }
+            let csv = "Timestamp,Source IP,Port,MITRE Technique,Prediction,Confidence,Alert Level,XAI Root Cause\\n";
+            forensicRecords.forEach(r => {
+                csv += `"${r.time}","${r.ip}","${r.port}","${r.mitre}","${r.prediction}","${r.confidence}","${r.alert}","${r.xai}"\\n`;
+            });
+            const blob = new Blob([csv], { type: "text/csv" });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.setAttribute("href", url);
+            a.setAttribute("download", `SOC_Forensic_Report_${Date.now()}.csv`);
+            a.click();
+        }
     </script>
 </body>
 </html>

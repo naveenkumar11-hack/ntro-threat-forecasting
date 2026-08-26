@@ -36,15 +36,15 @@ current_threat_state = {
     "source_ip": "192.168.1.105"
 }
 
-def trigger_windows_notification(ip: str, threat_name: str, confidence: float):
-    """Triggers native Windows desktop notification via built-in PowerShell."""
+def trigger_windows_notification(ip: str, threat_name: str, confidence: float, mitre_id: str):
+    """Triggers native Windows desktop notification via PowerShell."""
     def _notify():
         ps_cmd = f"""
         [reflection.assembly]::loadwithpartialname('System.Windows.Forms') | Out-Null
         $notify = New-Object System.Windows.Forms.NotifyIcon
         $notify.Icon = [System.Drawing.SystemIcons]::Shield
-        $notify.BalloonTipTitle = '🚨 NTRO Threat Blocker'
-        $notify.BalloonTipText = 'BLOCKED IP: {ip}`nThreat: {threat_name} ({confidence*100:.1f}%)`nFirewall rule engaged.'
+        $notify.BalloonTipTitle = '🚨 NTRO Threat Defense'
+        $notify.BalloonTipText = 'QUARANTINED IP: {ip}`n[{mitre_id}] {threat_name} ({confidence*100:.1f}%)`nAction: Auto-Blocked'
         $notify.BalloonTipIcon = 'Error'
         $notify.Visible = $True
         $notify.ShowBalloonTip(4000)
@@ -78,13 +78,17 @@ async def websocket_endpoint(websocket: WebSocket):
                 conf = round(random.uniform(0.88, 0.98), 4)
                 pred = "Active Exploitation"
                 alert = "CRITICAL"
-                xai = "92% Inter-Arrival Time Collapse (High Volumetric Surge)"
+                mitre = "T1498 (Network DoS)"
+                tti = "0.8s (Mitigated)"
+                xai = "92% Inter-Arrival Time Collapse (Volumetric Surge)"
                 src = "10.113.16.99"
             elif current_threat_state["mode"] == "recon":
                 port = random.choice([21, 22, 23, 25, 53, 445, 3389])
                 conf = round(random.uniform(0.65, 0.82), 4)
                 pred = "Reconnaissance (Port Scan)"
                 alert = "WARNING"
+                mitre = "T1046 (Network Service Discovery)"
+                tti = "3.5s (Early Warning)"
                 xai = "74% High Port Variance across sequential intervals"
                 src = "10.113.16.42"
             else:
@@ -92,6 +96,8 @@ async def websocket_endpoint(websocket: WebSocket):
                 conf = round(random.uniform(0.08, 0.18), 4)
                 pred = "Normal (Benign)"
                 alert = "SAFE"
+                mitre = "Benign Traffic"
+                tti = "Nominal (No Horizon)"
                 xai = "Baseline Traffic Flow Variance"
                 src = f"192.168.1.{random.randint(10, 50)}"
 
@@ -101,6 +107,8 @@ async def websocket_endpoint(websocket: WebSocket):
                 "prediction": pred,
                 "confidence": conf,
                 "alert": alert,
+                "mitre": mitre,
+                "tti": tti,
                 "xai": xai,
                 "timestamp": time.strftime("%H:%M:%S")
             }
@@ -115,18 +123,29 @@ async def trigger_attack(mode: str = "recon"):
     
     attacker_ip = "10.113.16.99" if mode == "ddos" else "10.113.16.42"
     threat_label = "Volumetric DDoS Attack" if mode == "ddos" else "Port Scan Sweep"
+    mitre_id = "T1498" if mode == "ddos" else "T1046"
     conf_score = 0.96 if mode == "ddos" else 0.81
 
-    # Trigger OS desktop notification and firewall quarantine
-    trigger_windows_notification(attacker_ip, threat_label, conf_score)
+    trigger_windows_notification(attacker_ip, threat_label, conf_score, mitre_id)
     block_ip_firewall(attacker_ip)
 
-    return {"status": f"Attack mode '{mode}' triggered. Windows notification & firewall block dispatched."}
+    return {"status": f"Attack mode '{mode}' triggered. Quarantine engaged for {attacker_ip}."}
 
 @app.post("/reset_baseline")
 async def reset_baseline():
     current_threat_state["mode"] = "benign"
     return {"status": "Reset to benign traffic"}
+
+@app.post("/unblock_ip")
+async def unblock_ip(ip: str):
+    """Removes firewall block rule (Human-in-the-loop override)."""
+    try:
+        rule_name = f"Block_Threat_{ip}"
+        cmd = f'netsh advfirewall firewall delete rule name="{rule_name}"'
+        subprocess.run(cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return {"status": f"Successfully unblocked and whitelisted {ip}"}
+    except Exception as e:
+        return {"status": f"Failed to unblock: {e}"}
 
 if __name__ == "__main__":
     import uvicorn
