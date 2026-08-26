@@ -2,8 +2,13 @@ import asyncio
 import json
 import random
 import time
+import subprocess
+import threading
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from win10toast import ToastNotifier
+
+toaster = ToastNotifier()
 
 app = FastAPI(title="NTRO Threat Forecasting Engine")
 
@@ -26,28 +31,44 @@ class ConnectionManager:
     def disconnect(self, websocket: WebSocket):
         self.active_connections.remove(websocket)
 
-    async def broadcast(self, data: dict):
-        for connection in self.active_connections:
-            try:
-                await connection.send_text(json.dumps(data))
-            except Exception:
-                pass
-
 manager = ConnectionManager()
 
-# Global state to track simulation overrides
 current_threat_state = {
     "mode": "benign",
     "target_port": 80,
     "source_ip": "192.168.1.105"
 }
 
+def trigger_windows_notification(ip: str, threat_name: str, confidence: float):
+    """Fires a native Windows desktop notification asynchronously."""
+    def _notify():
+        try:
+            toaster.show_toast(
+                "🚨 NTRO Threat Blocker",
+                f"BLOCKED IP: {ip}\nThreat: {threat_name} ({confidence*100:.1f}%)\nFirewall rule engaged.",
+                duration=4,
+                threaded=False
+            )
+        except Exception as e:
+            print(f"[!] Notification error: {e}")
+
+    threading.Thread(target=_notify, daemon=True).start()
+
+def block_ip_firewall(ip: str):
+    """Executes Windows netsh firewall rule to quarantine the IP."""
+    try:
+        rule_name = f"Block_Threat_{ip}"
+        cmd = f'netsh advfirewall firewall add rule name="{rule_name}" dir=in action=block remoteip={ip}'
+        subprocess.run(cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print(f"[🛡️ ACTIVE DEFENSE] Windows Firewall rule applied for {ip}")
+    except Exception as e:
+        print(f"[!] Firewall block error: {e}")
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await manager.connect(websocket)
     try:
         while True:
-            # Baseline or Attack telemetry generation
             if current_threat_state["mode"] == "ddos":
                 port = random.choice([80, 443, 8080])
                 conf = round(random.uniform(0.88, 0.98), 4)
@@ -87,7 +108,17 @@ async def websocket_endpoint(websocket: WebSocket):
 @app.post("/trigger_attack")
 async def trigger_attack(mode: str = "recon"):
     current_threat_state["mode"] = mode
-    return {"status": f"Attack mode set to {mode}"}
+    
+    # Define attacker IP based on vector
+    attacker_ip = "10.113.16.99" if mode == "ddos" else "10.113.16.42"
+    threat_label = "Volumetric DDoS Attack" if mode == "ddos" else "Port Scan Sweep"
+    conf_score = 0.96 if mode == "ddos" else 0.81
+
+    # Trigger OS-level notification and firewall quarantine
+    trigger_windows_notification(attacker_ip, threat_label, conf_score)
+    block_ip_firewall(attacker_ip)
+
+    return {"status": f"Attack mode '{mode}' triggered. Windows notification & firewall block dispatched."}
 
 @app.post("/reset_baseline")
 async def reset_baseline():
