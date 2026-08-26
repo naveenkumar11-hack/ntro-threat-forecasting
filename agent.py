@@ -8,7 +8,6 @@ import asyncio
 import websockets
 import torch
 import torch.nn as nn
-from win10toast import ToastNotifier
 
 # 1. PyTorch LSTM Architecture
 class ThreatLSTM(nn.Module):
@@ -29,32 +28,39 @@ if os.path.exists("ntro_lstm_threat_model.pth"):
     model.load_state_dict(torch.load("ntro_lstm_threat_model.pth", map_location=device))
 model.eval()
 
-toaster = ToastNotifier()
 current_mode = "normal"
 sliding_buffer = torch.zeros((1, 20, 10)).to(device)
 quarantined_ips = set()
+
+def show_native_notification(title: str, message: str):
+    """Fires native Windows balloon notification without win10toast dependency."""
+    try:
+        ps_cmd = (
+            f'[reflection.assembly]::loadwithpartialname("System.Windows.Forms"); '
+            f'$notify = new-object system.windows.forms.notifyicon; '
+            f'$notify.icon = [system.drawing.systemicons]::Information; '
+            f'$notify.visible = $true; '
+            f'$notify.showballoontip(10, "{title}", "{message}", [system.windows.forms.tooltipicon]::Warning); '
+            f'start-sleep -seconds 2; $notify.dispose()'
+        )
+        subprocess.Popen(["powershell", "-NoProfile", "-Command", ps_cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
 
 def execute_firewall_quarantine(ip: str):
     if ip not in quarantined_ips:
         quarantined_ips.add(ip)
         cmd = f'netsh advfirewall firewall add rule name="NTRO_Block_{ip}" dir=in action=block remoteip={ip}'
         subprocess.run(cmd, shell=True, capture_output=True)
-        try:
-            toaster.show_toast(
-                "🚨 Autonomous Defense Action",
-                f"Quarantined adversary IP {ip} at Windows Firewall perimeter.",
-                duration=3,
-                threaded=True
-            )
-        except Exception:
-            pass
+        print(f"\n🚨 [DEFENSE ACTION] Quarantined IP {ip} at Windows Firewall perimeter.")
+        show_native_notification("🚨 Autonomous Defense Active", f"Quarantined adversary IP {ip} at Windows Firewall perimeter.")
 
 def remove_firewall_quarantine(ip: str):
     cmd = f'netsh advfirewall firewall delete rule name="NTRO_Block_{ip}"'
     subprocess.run(cmd, shell=True, capture_output=True)
     if ip in quarantined_ips:
         quarantined_ips.remove(ip)
-    print(f"[AGENT] Unblocked IP: {ip}")
+    print(f"\n🛡️ [GOVERNANCE] Unblocked IP: {ip}")
 
 def generate_telemetry_step():
     global sliding_buffer, current_mode
@@ -131,7 +137,7 @@ async def agent_loop(hub_url="ws://localhost:8000/ws/agent"):
         try:
             print(f"[AGENT] Connecting to SOC Hub at {hub_url}...")
             async with websockets.connect(hub_url) as ws:
-                print("[AGENT] Secure Telemetry Channel Established.")
+                print("[AGENT] ✅ Secure Telemetry Channel Established with Central Hub.")
                 
                 async def receive_commands():
                     global current_mode
@@ -152,8 +158,9 @@ async def agent_loop(hub_url="ws://localhost:8000/ws/agent"):
 
                 await asyncio.gather(receive_commands(), send_telemetry())
         except Exception as e:
-            print(f"[AGENT] Connection lost ({e}). Reconnecting in 3s...")
+            print(f"[AGENT] Connection lost ({e}). Retrying in 3s...")
             await asyncio.sleep(3.0)
 
 if __name__ == "__main__":
+    print("[AGENT] Initializing Endpoint Security Daemon...")
     asyncio.run(agent_loop())
