@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NTRO Threat Forecaster C2</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-6 font-sans">
+  <div class="max-w-7xl mx-auto space-y-6">
+
+    <!-- Header -->
+    <header class="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+          🛡️ Dynamic Network Attack Forecasting System
+        </h1>
+        <p class="text-sm text-slate-400">NTRO Problem SIH26153 • Real-Time AI Telemetry & World Model C2</p>
+      </div>
+      <div id="connectionStatus" class="px-3 py-1 bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-semibold rounded-full">
+        Connecting to Engine...
+      </div>
+    </header>
+
+    <!-- Top Metrics Row -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+        <div class="text-xs text-slate-400 uppercase font-medium">Observed Source IP</div>
+        <div id="metricIp" class="text-xl font-bold mt-1 text-slate-200">--</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+        <div class="text-xs text-slate-400 uppercase font-medium">Target Port</div>
+        <div id="metricPort" class="text-xl font-bold mt-1 text-slate-200">--</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+        <div class="text-xs text-slate-400 uppercase font-medium">Forecast (+5 Steps)</div>
+        <div id="metricForecast" class="text-xl font-bold mt-1 text-emerald-400">Normal (Benign)</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+        <div class="text-xs text-slate-400 uppercase font-medium">Breach Confidence</div>
+        <div id="metricConfidence" class="text-xl font-bold mt-1 text-slate-200">0.00%</div>
+      </div>
+    </div>
+
+    <!-- Live Telemetry Stream Table -->
+    <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-800 flex justify-between items-center">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Live Telemetry Ingestion Stream</h2>
+        <span class="text-xs text-slate-500">Auto-updating via WebSocket</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-950/60 text-slate-400 text-xs uppercase">
+            <tr>
+              <th class="px-6 py-3">Time</th>
+              <th class="px-6 py-3">Source</th>
+              <th class="px-6 py-3">Port</th>
+              <th class="px-6 py-3">Predicted Transition</th>
+              <th class="px-6 py-3">Confidence</th>
+              <th class="px-6 py-3">Threat Alert</th>
+            </tr>
+          </thead>
+          <tbody id="logTableBody" class="divide-y divide-slate-800">
+            <tr>
+              <td colspan="6" class="px-6 py-6 text-center text-slate-500">Waiting for live network packets...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const ws = new WebSocket("ws://127.0.0.1:8000/ws/telemetry");
+    const statusEl = document.getElementById("connectionStatus");
+    const tbody = document.getElementById("logTableBody");
+
+    ws.onopen = () => {
+      statusEl.textContent = "Engine Connected (Live)";
+      statusEl.className = "px-3 py-1 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-semibold rounded-full";
+    };
+
+    ws.onclose = () => {
+      statusEl.textContent = "Engine Offline";
+      statusEl.className = "px-3 py-1 bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-semibold rounded-full";
+    };
+
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+
+      // Update Top Metrics
+      document.getElementById("metricIp").textContent = data.src_ip || "127.0.0.1";
+      document.getElementById("metricPort").textContent = data.port;
+      document.getElementById("metricConfidence").textContent = data.confidence + "%";
+      
+      const forecastEl = document.getElementById("metricForecast");
+      forecastEl.textContent = data.forecast_stage;
+      forecastEl.className = "text-xl font-bold mt-1 " + (data.threat_level === "CRITICAL" ? "text-rose-400" : (data.threat_level === "WARNING" ? "text-amber-400" : "text-emerald-400"));
+
+      // Prepend to Live Table
+      if (tbody.children.length === 1 && tbody.children[0].children.length === 1) {
+        tbody.innerHTML = "";
+      }
+
+      const row = document.createElement("tr");
+      row.className = "hover:bg-slate-800/40 transition-colors";
+      row.innerHTML = `
+        <td class="px-6 py-3 font-mono text-xs text-slate-400">${data.timestamp}</td>
+        <td class="px-6 py-3 font-mono text-xs">${data.src_ip}</td>
+        <td class="px-6 py-3 font-mono text-xs">${data.port}</td>
+        <td class="px-6 py-3 font-semibold text-xs">${data.forecast_stage}</td>
+        <td class="px-6 py-3 font-mono text-xs">${data.confidence}%</td>
+        <td class="px-6 py-3">
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold ${
+            data.threat_level === 'CRITICAL' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' :
+            data.threat_level === 'WARNING' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
+            'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+          }">${data.threat_level}</span>
+        </td>
+      `;
+      tbody.prepend(row);
+      if (tbody.children.length > 15) tbody.removeChild(tbody.lastChild);
+    };
+  </script>
+</body>
+</html>
