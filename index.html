@@ -31,6 +31,30 @@
             padding: 24px;
         }
 
+        /* Floating Alert Banner for Sudden Spike */
+        #alert-banner {
+            display: none;
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(239, 68, 68, 0.95);
+            color: white;
+            padding: 16px 28px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(239, 68, 68, 0.5);
+            z-index: 1000;
+            font-weight: 700;
+            font-size: 1.1rem;
+            animation: bounce 0.6s infinite alternate;
+            border: 2px solid #ffffff;
+        }
+
+        @keyframes bounce {
+            from { transform: translateX(-50%) translateY(0); }
+            to { transform: translateX(-50%) translateY(-6px); }
+        }
+
         .header {
             display: flex;
             justify-content: space-between;
@@ -91,6 +115,7 @@
             border: 1px solid var(--border);
             border-radius: 12px;
             padding: 20px;
+            transition: border-color 0.3s ease;
         }
 
         .card-label {
@@ -153,6 +178,11 @@
 </head>
 <body>
 
+    <!-- Floating Spike Alert Banner -->
+    <div id="alert-banner">
+        ⚠️ CRITICAL THREAT SPIKE DETECTED: AUTO-QUARANTINE ACTIVATED!
+    </div>
+
     <div class="header">
         <div>
             <h1>Dynamic Network Attack Forecasting Engine</h1>
@@ -162,25 +192,25 @@
     </div>
 
     <div class="metrics-grid">
-        <div class="card">
+        <div class="card" id="card-ip">
             <div class="card-label">Observed Source IP</div>
             <div class="card-value" id="val-ip">127.0.0.1</div>
         </div>
-        <div class="card">
+        <div class="card" id="card-port">
             <div class="card-label">Target Port</div>
             <div class="card-value" id="val-port">80</div>
         </div>
-        <div class="card">
+        <div class="card" id="card-forecast">
             <div class="card-label">Forecast (+5 Steps)</div>
             <div class="card-value" id="val-forecast" style="color: var(--safe);">Normal (Benign)</div>
         </div>
-        <div class="card">
+        <div class="card" id="card-conf">
             <div class="card-label">Breach Confidence</div>
             <div class="card-value" id="val-conf">12.4%</div>
         </div>
     </div>
 
-    <div class="card chart-container">
+    <div class="card chart-container" id="chart-card">
         <canvas id="confidenceChart"></canvas>
     </div>
 
@@ -205,6 +235,32 @@
     </div>
 
     <script>
+        // Request Desktop Browser Notification Permission on load
+        if ("Notification" in window && Notification.permission !== "granted") {
+            Notification.requestPermission();
+        }
+
+        // Web Audio API Alarm Sound Generator
+        let audioCtx = null;
+        function playAlarmSound() {
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = "sawtooth";
+                osc.frequency.setValueAtTime(880, audioCtx.currentTime); // A5 tone
+                osc.frequency.exponentialRampToValueAtTime(440, audioCtx.currentTime + 0.3);
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.3);
+            } catch (e) {
+                console.log("Audio play blocked by browser policy until user interacts.");
+            }
+        }
+
         const ctx = document.getElementById('confidenceChart').getContext('2d');
         const chartData = {
             labels: Array(20).fill(''),
@@ -233,26 +289,56 @@
         });
 
         const ws = new WebSocket('ws://localhost:8000/ws');
+        let lastAlertState = "SAFE";
         
         ws.onmessage = function(event) {
             const data = JSON.parse(event.data);
+            const confPercent = (data.confidence * 100).toFixed(1);
 
             document.getElementById('val-ip').innerText = data.source_ip || '127.0.0.1';
             document.getElementById('val-port').innerText = data.port || '80';
             document.getElementById('val-forecast').innerText = data.prediction;
-            document.getElementById('val-conf').innerText = (data.confidence * 100).toFixed(1) + '%';
+            document.getElementById('val-conf').innerText = confPercent + '%';
 
             let tagClass = 'tag-safe';
             let alertColor = 'var(--safe)';
-            if (data.alert === 'WARNING') { tagClass = 'tag-warning'; alertColor = 'var(--warning)'; }
-            if (data.alert === 'CRITICAL') { tagClass = 'tag-critical'; alertColor = 'var(--critical)'; }
+            const banner = document.getElementById('alert-banner');
+            const chartCard = document.getElementById('chart-card');
 
+            if (data.alert === 'WARNING') { 
+                tagClass = 'tag-warning'; 
+                alertColor = 'var(--warning)';
+                banner.style.display = 'none';
+                chartCard.style.borderColor = 'var(--warning)';
+            } else if (data.alert === 'CRITICAL' || data.confidence >= 0.80) { 
+                tagClass = 'tag-critical'; 
+                alertColor = 'var(--critical)';
+                banner.style.display = 'block';
+                banner.innerText = `🚨 CRITICAL SPIKE: ${data.prediction.toUpperCase()} (${confPercent}%) - IP: ${data.source_ip}`;
+                chartCard.style.borderColor = 'var(--critical)';
+
+                // Trigger Instant Sound & Browser Notification
+                playAlarmSound();
+
+                if (lastAlertState !== "CRITICAL" && "Notification" in window && Notification.permission === "granted") {
+                    new Notification("🚨 Critical Threat Spike Detected!", {
+                        body: `Adversary IP ${data.source_ip} reached ${confPercent}% confidence. Quarantining target.`,
+                        icon: "https://cdn-icons-png.flaticon.com/512/564/564619.png"
+                    });
+                }
+            } else {
+                banner.style.display = 'none';
+                chartCard.style.borderColor = 'var(--border)';
+            }
+
+            lastAlertState = data.alert;
             document.getElementById('val-forecast').style.color = alertColor;
 
             // Update Chart
             chart.data.datasets[0].data.shift();
-            chart.data.datasets[0].data.push((data.confidence * 100).toFixed(1));
+            chart.data.datasets[0].data.push(confPercent);
             chart.data.datasets[0].borderColor = alertColor === 'var(--safe)' ? '#3b82f6' : (alertColor === 'var(--warning)' ? '#f59e0b' : '#ef4444');
+            chart.data.datasets[0].backgroundColor = alertColor === 'var(--safe)' ? 'rgba(59, 130, 246, 0.1)' : (alertColor === 'var(--warning)' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.25)');
             chart.update('none');
 
             // Prepend Row to Telemetry Table
